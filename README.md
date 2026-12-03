@@ -320,3 +320,7 @@ go test ./...
 go test ./internal/parser/ -v
 go test ./internal/spider/ -v
 ```
+
+## Daily Radar catalog history range
+
+`GET /api/v1/daily-radar/catalog` accepts inclusive `date_from` and `date_to` (`YYYY-MM-DD`), using the same edition date, language, fallback and catalog revision as `/dates` and `/reports`. With either bound, the response echoes the applied bounds and counts the matching reports; an explicit `period` restricts the counts, while an omitted period counts all editions for the sidebar. Requests with neither bound retain the legacy all-edition counts for the requested language. Public detail and sharing links do not use these filters.

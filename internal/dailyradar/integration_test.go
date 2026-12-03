@@ -320,3 +320,32 @@ func TestReopenKeepsPublishedDataAndQueuedBatch(t *testing.T) {
 		t.Fatal(snapshot, err)
 	}
 }
+
+// Scoped catalog totals agree with dates and reports without changing the legacy contract.
+func TestScopedCatalogMatchesDatesAndReports(t *testing.T) {
+	s, w, h := setup(t)
+	for i, date := range []string{"2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"} {
+		enqueue(t, s, w, int64(i+1), "upstream", candidate(date, "ai-cli", "en"), candidate(date, "ai-cli", "zh-Hans"))
+	}
+	const root = "/api/v1/daily-radar/"
+	const filters = "?period=daily&language=zh-Hans&fallback=true&date_from=2026-01-02&date_to=2026-01-03&limit=1"
+	legacy := data[radar.CatalogResponse](t, get(t, h, root+"catalog?language=zh-Hans", ""))
+	scoped := data[radar.CatalogResponse](t, get(t, h, root+"catalog"+filters, ""))
+	if legacy.TotalCount != 4 || legacy.DateFrom != "" || scoped.TotalCount != 2 || scoped.CategoryCounts["ai-cli"] != 2 || scoped.DateFrom != "2026-01-02" || scoped.DateTo != "2026-01-03" {
+		t.Fatalf("legacy=%+v scoped=%+v", legacy, scoped)
+	}
+	pinned := filters + "&catalog_revision=" + scoped.CatalogRevision
+	dates := data[radar.DatesResponse](t, get(t, h, root+"dates"+pinned, ""))
+	page := data[radar.ListResponse](t, get(t, h, root+"reports"+pinned, ""))
+	if len(dates.Dates) != 2 || dates.Dates[0].Date != "2026-01-03" || dates.Dates[1].Date != "2026-01-02" || page.Total != scoped.TotalCount || len(page.Items) != 1 || page.NextCursor == nil {
+		t.Fatalf("dates=%+v page=%+v", dates, page)
+	}
+	next := data[radar.ListResponse](t, get(t, h, root+"reports"+pinned+"&cursor="+*page.NextCursor, ""))
+	if len(next.Items) != 1 || next.Items[0].EditionDate != "2026-01-02" || next.NextCursor != nil {
+		t.Fatalf("next=%+v", next)
+	}
+	zero := data[radar.CatalogResponse](t, get(t, h, root+"catalog?language=zh-Hans&date_to=2025-12-31", ""))
+	if zero.TotalCount != 0 || len(zero.CategoryCounts) != 0 || zero.DateTo != "2025-12-31" {
+		t.Fatalf("zero=%+v", zero)
+	}
+}

@@ -301,3 +301,7 @@ go test ./...
 go test ./internal/parser/ -v
 go test ./internal/spider/ -v
 ```
+
+## 每日热点目录历史范围
+
+`GET /api/v1/daily-radar/catalog` 支持闭区间 `date_from`、`date_to`（`YYYY-MM-DD`），与 `/dates`、`/reports` 共用期次日期、语言、回退和目录修订。至少传一个边界时，响应回显实际边界并统计匹配报告；指定 `period` 只统计该期次类型，省略时统计全部期次，供侧栏使用。两个边界均不传时保留旧版请求语言的全期次计数。公开详情与分享链接不使用这些筛选。

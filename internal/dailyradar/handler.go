@@ -69,6 +69,8 @@ type CatalogResponse struct {
 	LatestAvailableDate *string        `json:"latest_available_date"`
 	CategoryCounts      map[string]int `json:"category_counts"`
 	TotalCount          int            `json:"total_count"`
+	DateFrom            string         `json:"date_from,omitempty"`
+	DateTo              string         `json:"date_to,omitempty"`
 }
 
 // countByLanguage 统计各分类在请求语言下的报告数，供侧边栏计数徽标使用。
@@ -165,7 +167,7 @@ func selectItems(snapshot Snapshot, q query) []Summary {
 		if !q.Fallback && s.ContentLanguage != q.Language {
 			continue
 		}
-		if s.Period != q.Period || (q.Category != "" && s.Category != q.Category) ||
+		if (q.Period != "" && s.Period != q.Period) || (q.Category != "" && s.Category != q.Category) ||
 			(q.From != "" && s.EditionDate < q.From) || (q.To != "" && s.EditionDate > q.To) ||
 			(q.Month != "" && !strings.HasPrefix(s.EditionDate, q.Month+"-")) {
 			continue
@@ -214,11 +216,23 @@ func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
 	}
 	items := selectItems(s, q)
 	out := CatalogResponse{CatalogRevision: s.Revision, Categories: append([]Category{}, Categories...), AvailableLanguages: []string{}, CategoryCounts: map[string]int{}}
-	counts, total := countByLanguage(s.Items, q.Language)
-	for id, count := range counts {
-		out.CategoryCounts[id] = count
+	if q.From == "" && q.To == "" {
+		// Legacy catalog clients use totals spanning the full language snapshot.
+		out.CategoryCounts, out.TotalCount = countByLanguage(s.Items, q.Language)
+	} else {
+		// Echo applied bounds so clients can distinguish a scoped response from an older server.
+		out.DateFrom, out.DateTo = q.From, q.To
+		counted := items
+		if r.URL.Query().Get("period") == "" {
+			// The parent sidebar aggregates all periods; explicit period queries match dates/reports.
+			q.Period = ""
+			counted = selectItems(s, q)
+		}
+		for _, item := range counted {
+			out.CategoryCounts[item.Category]++
+		}
+		out.TotalCount = len(counted)
 	}
-	out.TotalCount = total
 	languages := make(map[string]bool)
 	for _, item := range s.Items {
 		languages[item.ContentLanguage] = true
